@@ -1,0 +1,33 @@
+name: build
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Собрать
+        run: ./build.sh
+
+      - name: Проверить бандл
+        run: |
+          test -x CPUTemp.app/Contents/MacOS/CPUTemp
+          plutil -lint CPUTemp.app/Contents/Info.plist
+          # Тот самый deployment target: без него LaunchServices отказывается
+          # открывать бандл с ошибкой -10825.
+          vtool -show-build CPUTemp.app/Contents/MacOS/CPUTemp | grep -q 'minos 13.0'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CPUTemp.app
+          path: CPUTemp.app
+
+# Запустить приложение в CI нельзя: на раннерах нет AppleSMC, читать нечего.
+# Проверяется только то, что проект собирается и бандл получается корректным.
