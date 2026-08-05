@@ -1,6 +1,7 @@
 APP       := CPUTemp.app
 APPDIR    ?= /Applications
-VERSION   ?= 1.0.0
+# Пусто по умолчанию: build.sh сам возьмёт версию из ближайшего git-тега.
+VERSION   ?=
 INSTALLED := $(APPDIR)/$(APP)
 BINARY    := $(INSTALLED)/Contents/MacOS/CPUTemp
 
@@ -8,7 +9,7 @@ BINARY    := $(INSTALLED)/Contents/MacOS/CPUTemp
 
 ## build          — собрать CPUTemp.app в текущей папке
 build:
-	VERSION=$(VERSION) ./build.sh
+	VERSION="$(VERSION)" ./build.sh
 
 ## run            — собрать и запустить, не устанавливая
 run: build
@@ -41,7 +42,7 @@ uninstall:
 
 ## dmg            — собрать образ для раздачи людям
 dmg:
-	VERSION=$(VERSION) packaging/make-dmg.sh
+	VERSION="$(VERSION)" packaging/make-dmg.sh
 
 ## icon           — пересобрать packaging/AppIcon.icns
 icon:

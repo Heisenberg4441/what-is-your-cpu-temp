@@ -4,10 +4,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 NAME="CPUTemp"
-VERSION="${VERSION:-1.0.0}"
-DMG="$NAME-$VERSION.dmg"
 
-VERSION="$VERSION" ./build.sh >/dev/null
+./build.sh >/dev/null
+
+# Версию берём из собранного бандла, чтобы имя образа не могло разойтись с тем,
+# что человек увидит в свойствах приложения.
+VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$NAME.app/Contents/Info.plist")"
+DMG="$NAME-$VERSION.dmg"
 
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
