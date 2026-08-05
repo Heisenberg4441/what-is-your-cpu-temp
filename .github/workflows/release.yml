@@ -1,0 +1,33 @@
+name: release
+
+# Публикация: git tag v1.0.0 && git push origin v1.0.0
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Собрать образ
+        run: VERSION="${GITHUB_REF_NAME#v}" packaging/make-dmg.sh
+
+      - name: Опубликовать релиз
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" CPUTemp-*.dmg \
+            --title "CPUTemp ${GITHUB_REF_NAME#v}" \
+            --notes-file packaging/release-notes.md
+
+# Подписи Developer ID здесь нет: она требует платного аккаунта Apple ($99/год).
+# Без неё скачанный образ попадает под карантин, и первый запуск приходится
+# разрешать вручную — что и описано в release-notes.md. Если аккаунт появится,
+# сюда добавляются codesign с сертификатом и notarytool, и шаг с настройками
+# у пользователей пропадёт.
