@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>local.CPUTemp</string>
+
+    <!-- @BINARY@ подставляется в `make autostart` -->
+    <key>ProgramArguments</key>
+    <array>
+        <string>@BINARY@</string>
+    </array>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <!-- Поднять обратно, если приложение упало, но не мешать выходу через Quit:
+         Quit завершает процесс с нулевым кодом, и launchd его не перезапускает. -->
+    <key>KeepAlive</key>
+    <dict>
+        <key>SuccessfulExit</key>
+        <false/>
+    </dict>
+
+    <!-- Только в графической сессии: в трее ему больше делать негде. -->
+    <key>LimitLoadToSessionType</key>
+    <string>Aqua</string>
+</dict>
+</plist>
