@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
@@ -12,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private let cpuMenuItem = NSMenuItem(title: "CPU: …", action: nil, keyEquivalent: "")
     private let gpuMenuItem = NSMenuItem(title: "GPU: …", action: nil, keyEquivalent: "")
+    private let loginItem = NSMenuItem(title: "Запускать при входе", action: nil, keyEquivalent: "")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory) // menu bar only, no Dock icon
@@ -24,16 +26,60 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(cpuMenuItem)
         menu.addItem(gpuMenuItem)
         menu.addItem(.separator())
-        let quitItem = NSMenuItem(title: "Quit", action: #selector(quit), keyEquivalent: "q")
+        loginItem.target = self
+        loginItem.action = #selector(toggleLaunchAtLogin)
+        menu.addItem(loginItem)
+        menu.addItem(.separator())
+        let quitItem = NSMenuItem(title: "Выйти", action: #selector(quit), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
+        menu.delegate = self
         statusItem.menu = menu
 
+        syncLoginItem()
         refresh()
         let timer = Timer(timeInterval: interval, target: self, selector: #selector(refresh), userInfo: nil, repeats: true)
         timer.tolerance = interval / 4
         RunLoop.main.add(timer, forMode: .common) // keep ticking while the menu is open
         self.timer = timer
+    }
+
+    // MARK: - Launch at login
+
+    @objc private func toggleLaunchAtLogin() {
+        do {
+            switch SMAppService.mainApp.status {
+            case .enabled:
+                try SMAppService.mainApp.unregister()
+            case .requiresApproval:
+                // Registered, but the user switched it off in System Settings; only they
+                // can switch it back, so take them there.
+                SMAppService.openSystemSettingsLoginItems()
+            default:
+                try SMAppService.mainApp.register()
+            }
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = "Не удалось изменить автозапуск"
+            alert.informativeText = """
+                \(error.localizedDescription)
+
+                Обычно помогает перенести CPUTemp в папку «Программы» и открыть заново.
+                """
+            alert.alertStyle = .warning
+            NSApp.activate(ignoringOtherApps: true)
+            alert.runModal()
+        }
+        syncLoginItem()
+    }
+
+    private func syncLoginItem() {
+        let status = SMAppService.mainApp.status
+        loginItem.state = status == .enabled ? .on : .off
+        // Left as a plain unchecked box, "requires approval" looks like a broken button.
+        loginItem.title = status == .requiresApproval
+            ? "Запускать при входе — включить в Настройках"
+            : "Запускать при входе"
     }
 
     @objc private func refresh() {
@@ -81,14 +127,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-// `--dump` prints every sensor we found, to sanity-check the numbers from a terminal.
-if CommandLine.arguments.contains("--dump") {
+extension AppDelegate: NSMenuDelegate {
+    /// The user can flip the login item in System Settings behind our back.
+    func menuWillOpen(_ menu: NSMenu) { syncLoginItem() }
+}
+
+// Terminal entry points, so the Makefile and the README can drive the app without
+// anyone having to click through menus.
+func describe(_ status: SMAppService.Status) -> String {
+    switch status {
+    case .enabled: return "включён"
+    case .notRegistered: return "выключен"
+    case .requiresApproval: return "ждёт разрешения в Системных настройках → Элементы входа"
+    case .notFound: return "не найден (приложение перемещали?)"
+    @unknown default: return "неизвестно (\(status.rawValue))"
+    }
+}
+
+switch CommandLine.arguments.dropFirst().first {
+case "--dump": // every sensor we found, to sanity-check the numbers
     let readings = TemperatureReader().dump().sorted { $0.name < $1.name }
     for (name, value) in readings {
         print(name.padding(toLength: 6, withPad: " ", startingAt: 0) + String(format: "%7.2f °C", value))
     }
     print("\n\(readings.count) sensors")
     exit(0)
+
+case "--login-item": // same switch as the menu item, scriptable
+    let action = CommandLine.arguments.dropFirst(2).first ?? "status"
+    do {
+        switch action {
+        case "on": try SMAppService.mainApp.register()
+        case "off": try SMAppService.mainApp.unregister()
+        case "status": break
+        default:
+            print("использование: CPUTemp --login-item [status|on|off]")
+            exit(2)
+        }
+    } catch {
+        print("не удалось: \(error.localizedDescription)")
+        exit(1)
+    }
+    print("Автозапуск: \(describe(SMAppService.mainApp.status))")
+    exit(0)
+
+default:
+    break
 }
 
 let app = NSApplication.shared
